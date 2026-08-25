@@ -41,6 +41,19 @@ type EpisodeListQuery struct {
 	Keyword  string `form:"keyword"`
 }
 
+type EpisodeWorkbenchQuery struct {
+	Page               int    `form:"page" binding:"min=1"`
+	PageSize           int    `form:"page_size" binding:"min=1,max=100"`
+	ChannelID          uint64 `form:"channel_id"`
+	Status             string `form:"status"`
+	Keyword            string `form:"keyword"`
+	Tag                string `form:"tag"`
+	Sort               string `form:"sort"`
+	Order              string `form:"order"`
+	ScheduledThisWeek  bool   `form:"scheduled_this_week"`
+	HasPendingComments bool   `form:"has_pending_comments"`
+}
+
 type EpisodeSearchQuery struct {
 	Page     int    `form:"page" binding:"min=1"`
 	PageSize int    `form:"page_size" binding:"min=1,max=100"`

@@ -9,10 +9,11 @@ import (
 type EpisodeStatus string
 
 const (
-	EpisodeDraft     EpisodeStatus = "draft"
-	EpisodeScheduled EpisodeStatus = "scheduled"
-	EpisodePublished EpisodeStatus = "published"
-	EpisodeArchived  EpisodeStatus = "archived"
+	EpisodeDraft         EpisodeStatus = "draft"
+	EpisodePendingReview EpisodeStatus = "pending_review"
+	EpisodeScheduled     EpisodeStatus = "scheduled"
+	EpisodePublished     EpisodeStatus = "published"
+	EpisodeArchived      EpisodeStatus = "archived"
 )
 
 type Episode struct {

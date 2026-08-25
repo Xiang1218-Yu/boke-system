@@ -13,25 +13,27 @@ import (
 )
 
 type Repositories struct {
-	UserRepo       *repository.UserRepository
-	ChannelRepo    *repository.ChannelRepository
-	EpisodeRepo    *repository.EpisodeRepository
-	ChapterRepo    *repository.ChapterRepository
-	CommentRepo    *repository.CommentRepository
-	PlaybackRepo   *repository.PlaybackRepository
-	SubscriberRepo *repository.SubscriberRepository
-	CategoryRepo   *repository.CategoryRepository
+	UserRepo        *repository.UserRepository
+	ChannelRepo     *repository.ChannelRepository
+	EpisodeRepo     *repository.EpisodeRepository
+	ChapterRepo     *repository.ChapterRepository
+	CommentRepo     *repository.CommentRepository
+	PlaybackRepo    *repository.PlaybackRepository
+	SubscriberRepo  *repository.SubscriberRepository
+	CategoryRepo    *repository.CategoryRepository
+	SavedSearchRepo *repository.SavedSearchRepository
 }
 
 type Services struct {
-	AuthSvc       *service.AuthService
-	ChannelSvc    *service.ChannelService
-	EpisodeSvc    *service.EpisodeService
-	AudioSvc      *service.AudioService
-	RSSSvc        *service.RSSService
-	StatsSvc      *service.StatsService
-	CommentSvc    *service.CommentService
-	SubscriberSvc *service.SubscriberService
+	AuthSvc        *service.AuthService
+	ChannelSvc     *service.ChannelService
+	EpisodeSvc     *service.EpisodeService
+	AudioSvc       *service.AudioService
+	RSSSvc         *service.RSSService
+	StatsSvc       *service.StatsService
+	CommentSvc     *service.CommentService
+	SubscriberSvc  *service.SubscriberService
+	SavedSearchSvc *service.SavedSearchService
 }
 
 func SetupRouter(r *gin.Engine, repos *Repositories, svc *Services, storageServePath, webDir string) {
@@ -64,6 +66,7 @@ func SetupRouter(r *gin.Engine, repos *Repositories, svc *Services, storageServe
 	episodeH := handler.NewEpisodeHandler(svc.EpisodeSvc, svc.AudioSvc, svc.CommentSvc, svc.StatsSvc)
 	statsH := handler.NewStatsHandler(svc.StatsSvc, svc.CommentSvc)
 	rssH := handler.NewRSSHandler(svc.RSSSvc, repos.ChannelRepo)
+	savedSearchH := handler.NewSavedSearchHandler(svc.SavedSearchSvc)
 
 	api := r.Group("/api/v1")
 	{
@@ -116,6 +119,7 @@ func SetupRouter(r *gin.Engine, repos *Repositories, svc *Services, storageServe
 
 			authEp := episodes.Group("", middleware.AuthMiddleware(svc.AuthSvc))
 			{
+				authEp.GET("/mine", episodeH.ListMine)
 				authEp.PUT("/:id", episodeH.Update)
 				authEp.DELETE("/:id", episodeH.Delete)
 				authEp.POST("/:id/like", episodeH.Like)
@@ -135,6 +139,13 @@ func SetupRouter(r *gin.Engine, repos *Repositories, svc *Services, storageServe
 			comments.GET("/pending", statsH.ListPendingComments)
 			comments.POST("/:comment_id/approve", statsH.ApproveComment)
 			comments.POST("/:comment_id/reject", statsH.RejectComment)
+		}
+
+		savedSearches := api.Group("/saved-searches", middleware.AuthMiddleware(svc.AuthSvc))
+		{
+			savedSearches.GET("", savedSearchH.List)
+			savedSearches.POST("", savedSearchH.Create)
+			savedSearches.DELETE("/:id", savedSearchH.Delete)
 		}
 	}
 

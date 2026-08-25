@@ -96,8 +96,8 @@ async function loadEpisodes(channels) {
       <td>${formatDate(e.updated_at)}</td>
     </tr>`).join("");
 }
-function epStatus(s){return ({published:"published",draft:"draft",scheduled:"pending",archived:"rejected"}[s])||"draft"}
-function epStatusText(s){return ({published:"已发布",draft:"草稿",scheduled:"待发布",archived:"归档"}[s])||s}
+function epStatus(s){return ({published:"published",draft:"draft",pending_review:"pending",scheduled:"pending",archived:"rejected"}[s])||"draft"}
+function epStatusText(s){return ({published:"已发布",draft:"草稿",pending_review:"未完成审核",scheduled:"待发布",archived:"归档"}[s])||s}
 </script>
 </body>
 </html>
