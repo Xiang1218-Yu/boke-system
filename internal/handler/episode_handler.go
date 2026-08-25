@@ -130,7 +130,7 @@ func (h *EpisodeHandler) Create(c *gin.Context) {
 
 func (h *EpisodeHandler) GetByID(c *gin.Context) {
 	id := h.parseID(c)
-	ep, err := h.episodeSvc.GetByID(id)
+	ep, err := h.episodeSvc.GetByID(id, middleware.GetUserID(c), middleware.IsAdmin(c))
 	if err != nil {
 		ae, _ := appErr.As(err)
 		c.JSON(ae.Code, dto.Err(ae.Code, ae.Message))
@@ -210,7 +210,7 @@ func (h *EpisodeHandler) ListByChannel(c *gin.Context) {
 		Order:    q.Order,
 		Due:      q.Due,
 	}
-	data, total, err := h.episodeSvc.ListByChannel(channelID, opts)
+	data, total, err := h.episodeSvc.ListByChannel(channelID, middleware.GetUserID(c), middleware.IsAdmin(c), opts)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, dto.Err(500, err.Error()))
 		return

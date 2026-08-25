@@ -87,7 +87,10 @@ let dmTimers = [];
 (async function main(){
   if (!epId) { $("#loading").textContent = "节目 ID 无效"; return; }
   const e = await get("/episodes/" + epId);
-  if (e.code !== 0) { $("#loading").textContent = e.message; return; }
+  if (e.code !== 0) {
+    $("#loading").textContent = e.code === 403 ? "该节目未发布，仅频道所有者和管理员可见" : e.message;
+    return;
+  }
   const d = e.data;
   $("#content").style.display = "block";
   $("#loading").style.display = "none";

@@ -83,7 +83,7 @@ func SetupRouter(r *gin.Engine, repos *Repositories, svc *Services, storageServe
 		{
 			channels.GET("", middleware.OptionalAuthMiddleware(svc.AuthSvc), channelH.ListAll)
 			channels.GET("/:id", channelH.GetByID)
-			channels.GET("/:id/episodes", episodeH.ListByChannel)
+			channels.GET("/:id/episodes", middleware.OptionalAuthMiddleware(svc.AuthSvc), episodeH.ListByChannel)
 			channels.GET("/:id/episodes/published", episodeH.ListPublished)
 			channels.GET("/:id/rss", rssH.Feed)
 			channels.GET("/:id/rss/validate", rssH.Validate)
@@ -111,7 +111,7 @@ func SetupRouter(r *gin.Engine, repos *Repositories, svc *Services, storageServe
 		episodes := api.Group("/episodes")
 		{
 			episodes.GET("/search", episodeH.Search)
-			episodes.GET("/:id", episodeH.GetByID)
+			episodes.GET("/:id", middleware.OptionalAuthMiddleware(svc.AuthSvc), episodeH.GetByID)
 			episodes.GET("/:id/comments", episodeH.ListComments)
 			episodes.GET("/:id/danmaku", episodeH.GetDanmaku)
 			episodes.GET("/:id/completion", statsH.EpisodeCompletion)

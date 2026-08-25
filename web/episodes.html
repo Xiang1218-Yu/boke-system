@@ -46,6 +46,7 @@
         <option value="">全部排期</option><option value="this_week">本周待发布</option>
         <option value="overdue">逾期未发布</option>
       </select>
+      <span class="toolbar-label" id="visHint" style="display:none">该频道非你所有，仅显示已发布内容</span>
       <button class="btn btn-secondary" onclick="goto({keyword:$('#kw').value.trim()})">搜索</button>
     </div>
     <div class="toolbar-row">
@@ -130,8 +131,17 @@ function goto(patch, keepPage) {
   if (!keepPage) st.page = 1;
   applyState(st, true);
 }
+// 未发布内容仅频道所有者/管理员可见；非所有者打开链接时剥离 status/due，
+// 保证链接参数、控件状态、实际数据三者不互相矛盾
+function canSeeAll(ch) {
+  if (!ch) return true;
+  const u = getUser() || {};
+  if (u.role === "admin") return true;
+  return myChannels.some(c => String(c.id) === String(ch));
+}
 async function applyState(st, push) {
   state = st;
+  if (st.channel && !canSeeAll(st.channel)) { st.status = ""; st.due = ""; }
   const search = canonicalSearch(st);
   if (push) history.pushState({}, "", search || location.pathname);
   else history.replaceState({}, "", search || location.pathname);
@@ -145,8 +155,12 @@ function syncControls(st) {
   ensureChannelOption(st.channel);
   $("#chSel").value = st.channel || "";
   $("#kw").value = st.keyword;
+  const restricted = !!st.channel && !canSeeAll(st.channel);
   $("#st").value = st.status;
   $("#due").value = st.due;
+  $("#st").disabled = restricted;
+  $("#due").disabled = restricted;
+  $("#visHint").style.display = restricted ? "" : "none";
   $("#sortSel").value = st.sort;
   $("#psSel").value = st.page_size;
   $("#orderBtn").textContent = st.order === "asc" ? "↑ 升序" : "↓ 降序";

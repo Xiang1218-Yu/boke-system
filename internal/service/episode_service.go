@@ -143,10 +143,28 @@ func (s *EpisodeService) Create(channelID, ownerID uint64, req *CreateEpisodeReq
 	return ep, nil
 }
 
-func (s *EpisodeService) GetByID(id uint64) (*domain.Episode, error) {
+// canViewUnpublished 未发布内容仅频道所有者或管理员可见（与创建/编辑/删除的所有权规则一致）
+func (s *EpisodeService) canViewUnpublished(channelID, viewerID uint64, isAdmin bool) bool {
+	if isAdmin {
+		return true
+	}
+	if viewerID == 0 {
+		return false
+	}
+	ch, err := s.channelRepo.GetByID(channelID)
+	if err != nil {
+		return false
+	}
+	return ch.OwnerID == viewerID
+}
+
+func (s *EpisodeService) GetByID(id, viewerID uint64, isAdmin bool) (*domain.Episode, error) {
 	ep, err := s.episodeRepo.GetByID(id)
 	if err != nil {
 		return nil, appErr.ErrEpisodeNotFound
+	}
+	if ep.Status != domain.EpisodePublished && !s.canViewUnpublished(ep.ChannelID, viewerID, isAdmin) {
+		return nil, appErr.ErrNoPermission
 	}
 	return ep, nil
 }
@@ -225,12 +243,18 @@ func (s *EpisodeService) Delete(id, ownerID uint64) error {
 	return s.episodeRepo.Delete(id)
 }
 
-func (s *EpisodeService) ListByChannel(channelID uint64, opts repository.EpisodeListOptions) ([]domain.Episode, int64, error) {
+func (s *EpisodeService) ListByChannel(channelID, viewerID uint64, isAdmin bool, opts repository.EpisodeListOptions) ([]domain.Episode, int64, error) {
 	if opts.Page < 1 {
 		opts.Page = 1
 	}
 	if opts.PageSize < 1 || opts.PageSize > 100 {
 		opts.PageSize = 20
+	}
+	if !s.canViewUnpublished(channelID, viewerID, isAdmin) {
+		// 非所有者：强制只看已发布，忽略 status/due，保证分享链接不泄漏未发布内容
+		published := domain.EpisodePublished
+		opts.Status = &published
+		opts.Due = ""
 	}
 	return s.episodeRepo.ListByChannel(channelID, opts)
 }
