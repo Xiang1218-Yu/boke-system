@@ -23,6 +23,9 @@
   <div class="nav-links"></div>
 </div></nav>
 <div class="container page">
+  <div id="backBar" style="margin-bottom:16px;display:none">
+    <a class="btn btn-secondary" id="backLink" href="#">← 返回节目库</a>
+  </div>
   <div class="player-wrap" id="pw">
     <div class="danmaku-area" id="dmArea"></div>
     <div id="loading" class="empty" style="color:#fff;padding:60px 0">加载中...</div>
@@ -73,7 +76,13 @@
 <script>
 requireAuth();
 renderNav();
-let epId = +new URLSearchParams(location.search).get("id");
+const pageParams = new URLSearchParams(location.search);
+let epId = +pageParams.get("id");
+const fromURL = pageParams.get("from");
+if (fromURL) {
+  $("#backBar").style.display = "block";
+  $("#backLink").href = fromURL;
+}
 let danmakuEnabled = true;
 let danmakuList = [];
 let dmTimers = [];

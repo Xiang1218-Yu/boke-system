@@ -56,6 +56,79 @@ func (r *EpisodeRepository) ListByChannel(channelID uint64, page, pageSize int, 
 	return episodes, total, err
 }
 
+type EpisodeWorkbenchFilter struct {
+	ChannelIDs      []uint64
+	ChannelID       uint64
+	Keyword         string
+	Statuses        []domain.EpisodeStatus
+	Sort            string
+	ScheduledFrom   *time.Time
+	ScheduledTo     *time.Time
+	PendingComments bool
+	Page            int
+	PageSize        int
+}
+
+var episodeWorkbenchSorts = map[string]string{
+	"newest":    "COALESCE(published_at, created_at) DESC, id DESC",
+	"oldest":    "COALESCE(published_at, created_at) ASC, id ASC",
+	"plays":     "play_count DESC, id DESC",
+	"likes":     "like_count DESC, id DESC",
+	"comments":  "comment_count DESC, id DESC",
+	"scheduled": "scheduled_at ASC NULLS LAST, id ASC",
+	"title":     "title ASC, id DESC",
+}
+
+func (r *EpisodeRepository) ListWorkbench(f EpisodeWorkbenchFilter) ([]domain.Episode, int64, error) {
+	var episodes []domain.Episode
+	var total int64
+	query := r.db.Model(&domain.Episode{})
+	if f.ChannelIDs != nil {
+		if len(f.ChannelIDs) == 0 {
+			return episodes, 0, nil
+		}
+		query = query.Where("channel_id IN ?", f.ChannelIDs)
+	}
+	if f.ChannelID > 0 {
+		query = query.Where("channel_id = ?", f.ChannelID)
+	}
+	if len(f.Statuses) > 0 {
+		query = query.Where("status IN ?", f.Statuses)
+	}
+	if f.Keyword != "" {
+		query = query.Where("title LIKE ? OR description LIKE ? OR tags LIKE ?",
+			"%"+f.Keyword+"%", "%"+f.Keyword+"%", "%"+f.Keyword+"%")
+	}
+	if f.ScheduledFrom != nil {
+		query = query.Where("scheduled_at >= ?", *f.ScheduledFrom)
+	}
+	if f.ScheduledTo != nil {
+		query = query.Where("scheduled_at <= ?", *f.ScheduledTo)
+	}
+	if f.PendingComments {
+		query = query.Where("EXISTS (SELECT 1 FROM comments c WHERE c.episode_id = episodes.id AND c.status = ? AND c.deleted_at IS NULL)",
+			domain.CommentPending)
+	}
+	if err := query.Count(&total).Error; err != nil {
+		return nil, 0, err
+	}
+	order, ok := episodeWorkbenchSorts[f.Sort]
+	if !ok {
+		order = episodeWorkbenchSorts["newest"]
+	}
+	page := f.Page
+	if page < 1 {
+		page = 1
+	}
+	pageSize := f.PageSize
+	if pageSize < 1 || pageSize > 100 {
+		pageSize = 20
+	}
+	offset := (page - 1) * pageSize
+	err := query.Preload("Channel").Order(order).Offset(offset).Limit(pageSize).Find(&episodes).Error
+	return episodes, total, err
+}
+
 func (r *EpisodeRepository) ListPublishedByChannel(channelID uint64, limit int) ([]domain.Episode, error) {
 	var episodes []domain.Episode
 	err := r.db.Preload("Chapters").

@@ -94,8 +94,6 @@ func (h *StatsHandler) ListChannelComments(c *gin.Context) {
 	c.JSON(http.StatusOK, dto.PageResult(data, total, q.Page, q.PageSize))
 }
 
-
-
 func (h *StatsHandler) ApproveComment(c *gin.Context) {
 	id, _ := strconv.ParseUint(c.Param("comment_id"), 10, 64)
 	userID := middleware.GetUserID(c)

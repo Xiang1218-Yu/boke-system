@@ -129,13 +129,46 @@ func (h *EpisodeHandler) Create(c *gin.Context) {
 
 func (h *EpisodeHandler) GetByID(c *gin.Context) {
 	id := h.parseID(c)
-	ep, err := h.episodeSvc.GetByID(id)
+	ep, err := h.episodeSvc.GetVisible(id, middleware.GetUserID(c), middleware.IsAdmin(c))
 	if err != nil {
 		ae, _ := appErr.As(err)
 		c.JSON(ae.Code, dto.Err(ae.Code, ae.Message))
 		return
 	}
 	c.JSON(http.StatusOK, dto.OK(ep))
+}
+
+func (h *EpisodeHandler) Workbench(c *gin.Context) {
+	var q dto.EpisodeWorkbenchQuery
+	_ = c.ShouldBindQuery(&q)
+	req := &service.WorkbenchQuery{
+		ViewerID:        middleware.GetUserID(c),
+		IsAdmin:         middleware.IsAdmin(c),
+		ChannelID:       q.ChannelID,
+		Keyword:         q.Keyword,
+		Status:          q.Status,
+		Sort:            q.Sort,
+		ScheduledFrom:   q.ScheduledFrom,
+		ScheduledTo:     q.ScheduledTo,
+		PendingComments: q.PendingComments,
+		Page:            q.Page,
+		PageSize:        q.PageSize,
+	}
+	data, total, err := h.episodeSvc.Workbench(req)
+	if err != nil {
+		ae, _ := appErr.As(err)
+		c.JSON(ae.Code, dto.Err(ae.Code, ae.Message))
+		return
+	}
+	page := q.Page
+	if page < 1 {
+		page = 1
+	}
+	pageSize := q.PageSize
+	if pageSize < 1 || pageSize > 100 {
+		pageSize = 20
+	}
+	c.JSON(http.StatusOK, dto.PageResult(data, total, page, pageSize))
 }
 
 func (h *EpisodeHandler) Update(c *gin.Context) {
@@ -194,7 +227,8 @@ func (h *EpisodeHandler) ListByChannel(c *gin.Context) {
 		s := domain.EpisodeStatus(q.Status)
 		status = &s
 	}
-	data, total, err := h.episodeSvc.ListByChannel(channelID, q.Page, q.PageSize, status, q.Keyword)
+	data, total, err := h.episodeSvc.ListByChannelForViewer(channelID, q.Page, q.PageSize, status, q.Keyword,
+		middleware.GetUserID(c), middleware.IsAdmin(c))
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, dto.Err(500, err.Error()))
 		return

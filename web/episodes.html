@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>节目管理 - Podcast</title>
+<title>节目库 - Podcast</title>
 <link rel="stylesheet" href="/static/assets/css/style.css">
 </head>
 <body>
@@ -14,26 +14,63 @@
 <div class="container page">
   <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:24px">
     <div>
-      <h1 class="page-title">节目管理</h1>
-      <p class="page-sub">上传音频、创建节目</p>
+      <h1 class="page-title">节目库</h1>
+      <p class="page-sub">筛选、排序、分页均可通过链接分享与恢复</p>
     </div>
     <div style="display:flex;gap:12px">
       <button class="btn btn-secondary" onclick="openUploadModal()">📤 上传音频</button>
       <button class="btn btn-primary" onclick="openEpisodeModal()">+ 创建节目</button>
     </div>
   </div>
+
+  <div class="card" id="savedBar" style="margin-bottom:16px;display:none">
+    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+      <span style="color:var(--muted);font-size:13px">⭐ 我的常用检索：</span>
+      <span id="savedChips"></span>
+    </div>
+  </div>
+
   <div class="card">
-    <div style="display:flex;gap:12px;margin-bottom:20px;flex-wrap:wrap">
-      <select class="form-select" id="chSel" style="max-width:220px" onchange="loadList(1)"><option value="">选择频道...</option></select>
-      <input class="form-input" id="kw" style="max-width:240px" placeholder="搜索节目..." onkeyup="if(event.key==='Enter')loadList(1)">
-      <select class="form-select" id="st" style="max-width:160px" onchange="loadList(1)">
-        <option value="">全部</option><option value="draft">草稿</option>
-        <option value="published">已发布</option><option value="scheduled">待发布</option>
+    <div style="display:flex;gap:12px;margin-bottom:12px;flex-wrap:wrap;align-items:center">
+      <select class="form-select" id="chSel" style="max-width:220px" onchange="loadList(1)">
+        <option value="">全部栏目...</option>
+      </select>
+      <input class="form-input" id="kw" style="max-width:220px" placeholder="搜索标题 / 简介 / 标签..." onkeyup="if(event.key==='Enter')loadList(1)">
+      <select class="form-select" id="st" style="max-width:140px" onchange="loadList(1)">
+        <option value="">全部状态</option>
+        <option value="draft">草稿</option>
+        <option value="scheduled">待发布</option>
+        <option value="published">已发布</option>
+        <option value="archived">归档</option>
+      </select>
+      <select class="form-select" id="sortSel" style="max-width:150px" onchange="loadList(1)"></select>
+      <select class="form-select" id="viewSel" style="max-width:110px" onchange="loadList(currentPage)">
+        <option value="table">表格视图</option>
+        <option value="card">卡片视图</option>
       </select>
       <button class="btn btn-secondary" onclick="loadList(1)">搜索</button>
+      <button class="btn btn-secondary" onclick="resetFilters()">重置</button>
     </div>
-    <table class="table"><thead><tr><th>ID</th><th>标题</th><th>频道</th><th>时长</th><th>大小</th><th>播放</th><th>状态</th><th>创建</th><th>操作</th></tr></thead>
-    <tbody id="tbody"><tr><td colspan="9" class="empty">加载中...</td></tr></tbody></table>
+    <div style="display:flex;gap:12px;margin-bottom:20px;flex-wrap:wrap;align-items:center">
+      <button type="button" class="btn btn-sm btn-secondary" onclick="applyThisWeek()">📅 本周待发布</button>
+      <label style="margin:0;font-size:13px;white-space:nowrap;cursor:pointer">
+        <input type="checkbox" id="reviewChk" onchange="loadList(1)"> 仅有未审核评论
+      </label>
+      <input type="date" class="form-input" id="dateFrom" style="max-width:160px" onchange="loadList(1)">
+      <span style="color:var(--muted)">至</span>
+      <input type="date" class="form-input" id="dateTo" style="max-width:160px" onchange="loadList(1)">
+      <span style="flex:1"></span>
+      <button class="btn btn-secondary" onclick="copyShareLink()">🔗 复制分享链接</button>
+      <button class="btn btn-secondary" onclick="saveCurrentSearch()">⭐ 保存为我的检索</button>
+    </div>
+
+    <div id="tableWrap">
+      <table class="table"><thead><tr>
+        <th>ID</th><th>标题</th><th>栏目</th><th>时长</th><th>大小</th><th>播放</th><th>状态</th><th>发布/定时</th><th>操作</th>
+      </tr></thead>
+      <tbody id="tbody"><tr><td colspan="9" class="empty">加载中...</td></tr></tbody></table>
+    </div>
+    <div id="cardWrap" style="display:none;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:16px"></div>
     <div class="pagination" id="pg"></div>
   </div>
 </div>
@@ -42,63 +79,299 @@
 <script>
 requireAuth();
 renderNav("episodes");
-let page = 1, pageSize = 20;
+const pageSize = 20;
 let myChannels = [];
+let currentPage = 1;
+
+const SORT_OPTS = [
+  ["newest", "最新发布"],
+  ["oldest", "最早发布"],
+  ["plays", "播放最多"],
+  ["likes", "点赞最多"],
+  ["comments", "评论最多"],
+  ["scheduled", "定时发布时间"],
+  ["title", "标题排序"],
+];
+$("#sortSel").innerHTML = SORT_OPTS.map(o => `<option value="${o[0]}">${o[1]}</option>`).join("");
+
+function normalizeSort(sort, order) {
+  if (["newest","oldest","plays","likes","comments","scheduled","title"].includes(sort)) return sort;
+  if (sort === "play_count") return "plays";
+  if (sort === "like_count") return "likes";
+  if (sort === "comment_count") return "comments";
+  if (sort === "scheduled_at") return "scheduled";
+  if (sort === "title") return "title";
+  if (sort === "published_at" || sort === "created_at") return order === "asc" ? "oldest" : "newest";
+  return "newest";
+}
+
+function thisWeekRange() {
+  const now = new Date();
+  const day = (now.getDay() + 6) % 7;
+  const mon = new Date(now.getFullYear(), now.getMonth(), now.getDate() - day);
+  const sun = new Date(mon.getFullYear(), mon.getMonth(), mon.getDate() + 6);
+  const fmt = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
+  return { from: fmt(mon), to: fmt(sun) };
+}
+
+function readStateFromURL() {
+  const u = new URLSearchParams(location.search);
+  let scheduledFrom = u.get("scheduled_from") || "";
+  let scheduledTo = u.get("scheduled_to") || "";
+  if (u.get("scheduled_range") === "this_week" && !scheduledFrom) {
+    const w = thisWeekRange();
+    scheduledFrom = w.from;
+    scheduledTo = w.to;
+  }
+  return {
+    channel: u.get("channel") || "",
+    keyword: u.get("keyword") || u.get("q") || "",
+    status: u.get("status") || "",
+    sort: normalizeSort(u.get("sort") || "newest", u.get("order") || ""),
+    view: u.get("view") === "card" ? "card" : "table",
+    scheduled_from: scheduledFrom,
+    scheduled_to: scheduledTo,
+    review: u.get("review") === "1" || u.get("comment_review") === "pending",
+    page: Math.max(1, parseInt(u.get("page") || "1", 10) || 1),
+  };
+}
+
+function stateToParams(s, withPage) {
+  const p = new URLSearchParams();
+  if (s.channel) p.set("channel", s.channel);
+  if (s.keyword) p.set("keyword", s.keyword);
+  if (s.status) p.set("status", s.status);
+  if (s.sort && s.sort !== "newest") p.set("sort", s.sort);
+  if (s.view === "card") p.set("view", "card");
+  if (s.scheduled_from) p.set("scheduled_from", s.scheduled_from);
+  if (s.scheduled_to) p.set("scheduled_to", s.scheduled_to);
+  if (s.review) p.set("review", "1");
+  if (withPage && s.page > 1) p.set("page", String(s.page));
+  return p;
+}
+
+function syncURL(s) {
+  const p = stateToParams(s, true);
+  const pendingScroll = new URLSearchParams(location.search).get("scroll");
+  if (pendingScroll) p.set("scroll", pendingScroll);
+  history.replaceState({}, "", location.pathname + (p.toString() ? "?" + p.toString() : ""));
+}
+
+function readControls() {
+  return {
+    channel: $("#chSel").value,
+    keyword: $("#kw").value.trim(),
+    status: $("#st").value,
+    sort: $("#sortSel").value,
+    view: $("#viewSel").value === "card" ? "card" : "table",
+    scheduled_from: $("#dateFrom").value,
+    scheduled_to: $("#dateTo").value,
+    review: $("#reviewChk").checked,
+  };
+}
+
+function applyControls(s) {
+  $("#chSel").value = s.channel || "";
+  $("#kw").value = s.keyword || "";
+  $("#st").value = s.status || "";
+  $("#sortSel").value = SORT_OPTS.some(o => o[0] === s.sort) ? s.sort : "newest";
+  $("#viewSel").value = s.view === "card" ? "card" : "table";
+  $("#dateFrom").value = s.scheduled_from || "";
+  $("#dateTo").value = s.scheduled_to || "";
+  $("#reviewChk").checked = !!s.review;
+}
 
 async function loadChannels() {
-  const r = await get("/channels/mine/list?page_size=100");
+  const me = getUser();
+  const path = me && me.role === "admin" ? "/channels?page_size=500" : "/channels/mine/list?page_size=500";
+  const r = await get(path);
   if (r.code === 0) {
-    myChannels = r.data;
-    $("#chSel").innerHTML = '<option value="">选择频道...</option>' +
-      r.data.map(c => `<option value="${c.id}">${escapeHtml(c.title)}</option>`).join("");
-    const cur = new URLSearchParams(location.search).get("channel");
-    if (cur) $("#chSel").value = cur;
+    myChannels = r.data || [];
+    $("#chSel").innerHTML = `<option value="">全部栏目（${myChannels.length}）</option>` +
+      myChannels.map(c => `<option value="${c.id}">${escapeHtml(c.title)}</option>`).join("");
   }
 }
 
+function channelTitle(e) {
+  return (e.channel && e.channel.title) || ("栏目 #" + e.channel_id);
+}
+
+function playerHref(id) {
+  const p = stateToParams({ ...readControls(), page: currentPage }, true);
+  p.set("scroll", Math.round(window.scrollY || 0));
+  return `/player?id=${id}&from=${encodeURIComponent("/episodes?" + p.toString())}`;
+}
+
+function showEmpty(msg) {
+  $("#tbody").innerHTML = `<tr><td colspan="9" class="empty">${escapeHtml(msg)}</td></tr>`;
+  $("#cardWrap").innerHTML = `<div class="empty" style="grid-column:1/-1">${escapeHtml(msg)}</div>`;
+  $("#pg").innerHTML = "";
+}
+
 async function loadList(p) {
-  page = p || 1;
-  const ch = $("#chSel").value;
-  const kw = $("#kw").value;
-  const st = $("#st").value;
-  updateQuery({channel:ch, page, keyword:kw, status:st});
-  if (!ch) {
-    $("#tbody").innerHTML = `<tr><td colspan="9" class="empty">请先选择频道</td></tr>`; $("#pg").innerHTML = "";
+  const ctl = readControls();
+  const rawChannel = new URLSearchParams(location.search).get("channel") || "";
+  if (!ctl.channel && rawChannel && ![...$("#chSel").options].some(o => o.value === rawChannel)) {
+    ctl.channel = rawChannel;
+  }
+  currentPage = p || 1;
+  syncURL({ ...ctl, page: currentPage });
+  $("#tableWrap").style.display = ctl.view === "card" ? "none" : "block";
+  $("#cardWrap").style.display = ctl.view === "card" ? "grid" : "none";
+  if (!myChannels.length) { showEmpty("暂无可管理的栏目"); return; }
+  const r = await get("/episodes/workbench" + qs({
+    page: currentPage, page_size: pageSize,
+    channel: ctl.channel, keyword: ctl.keyword, status: ctl.status, sort: ctl.sort,
+    scheduled_from: ctl.scheduled_from, scheduled_to: ctl.scheduled_to,
+    review: ctl.review ? 1 : "",
+  }));
+  if (r.code !== 0) {
+    showEmpty(r.code === 403 ? "该栏目不在你的可管理范围内，无法查看其节目" : (r.message || "加载失败"));
     return;
   }
-  const r = await get(`/channels/${ch}/episodes` + qs({page, page_size:pageSize, keyword:kw, status:st}));
-  if (r.code !== 0) { $("#tbody").innerHTML = `<tr><td colspan="9" class="empty">${escapeHtml(r.message)}</td></tr>`; return; }
-  if (!r.data.length) { $("#tbody").innerHTML = `<tr><td colspan="9" class="empty">暂无节目</td></tr>`; $("#pg").innerHTML = ""; return; }
-  const chMap = Object.fromEntries(myChannels.map(c => [c.id, c.title]));
-  $("#tbody").innerHTML = r.data.map(e => `<tr>
+  if (!r.data.length) { showEmpty("没有符合条件的节目"); return; }
+  renderTable(r.data);
+  renderCards(r.data);
+  renderPagination(r.total);
+  restoreScroll();
+}
+
+function publishTime(e) {
+  if (e.status === "scheduled" && e.scheduled_at) return "定时 " + formatDate(e.scheduled_at);
+  if (e.published_at) return formatDate(e.published_at);
+  return "-";
+}
+
+function renderTable(list) {
+  $("#tbody").innerHTML = list.map(e => `<tr>
     <td>${e.id}</td>
-    <td><strong>${escapeHtml(e.title)}</strong><div style="color:var(--muted);font-size:12px">${e.season_number?"S"+e.season_number:""}${e.episode_number?" E"+e.episode_number:""}</div></td>
-    <td>${escapeHtml(chMap[e.channel_id]||e.channel_id)}</td>
+    <td><a href="${playerHref(e.id)}" style="font-weight:600;color:var(--primary);text-decoration:none">${escapeHtml(e.title)}</a>
+      <div style="color:var(--muted);font-size:12px">${e.season_number?"S"+e.season_number:""}${e.episode_number?" E"+e.episode_number:""}${e.tags?" · "+escapeHtml(e.tags):""}</div></td>
+    <td>${escapeHtml(channelTitle(e))}</td>
     <td>${formatDuration(e.duration)}</td>
     <td>${formatSize(e.audio_file_size)}</td>
     <td>${e.play_count||0}</td>
     <td><span class="badge badge-${epSt(e.status)}">${epStT(e.status)}</span></td>
-    <td>${formatDate(e.created_at)}</td>
+    <td style="font-size:12px;white-space:nowrap">${publishTime(e)}</td>
     <td><div class="table-actions">
-      <a class="btn btn-sm btn-secondary" href="/player?id=${e.id}">播放</a>
+      <a class="btn btn-sm btn-secondary" href="${playerHref(e.id)}">详情</a>
       <button class="btn btn-sm btn-secondary" onclick="editEp(${e.id})">编辑</button>
-      <button class="btn btn-sm btn-danger" onclick="delEp(${e.id},'${escapeHtml(e.title)}')">删除</button>
+      <button class="btn btn-sm btn-danger" onclick="delEp(${e.id},'${escapeHtml(e.title).replace(/'/g,"\\'")}')">删除</button>
     </div></td>
   </tr>`).join("");
-  renderPagination(r.total);
 }
+
+function renderCards(list) {
+  $("#cardWrap").innerHTML = list.map(e => `
+    <div class="card" style="margin:0;padding:0;overflow:hidden;display:flex;flex-direction:column">
+      <div style="display:flex;gap:12px;padding:14px">
+        <img src="${e.cover_image_url || `https://placehold.co/96/6366f1/fff?text=${encodeURIComponent(e.title.slice(0,4))}`}"
+             style="width:72px;height:72px;border-radius:8px;object-fit:cover;background:#334155;flex:none">
+        <div style="min-width:0">
+          <a href="${playerHref(e.id)}" style="font-weight:600;color:var(--primary);text-decoration:none;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${escapeHtml(e.title)}</a>
+          <div style="color:var(--muted);font-size:12px;margin-top:4px">${escapeHtml(channelTitle(e))}</div>
+          <div style="margin-top:6px"><span class="badge badge-${epSt(e.status)}">${epStT(e.status)}</span></div>
+        </div>
+      </div>
+      <div style="padding:0 14px 12px;color:var(--muted);font-size:12px;display:flex;gap:12px;flex-wrap:wrap">
+        <span>⏱ ${formatDuration(e.duration)}</span>
+        <span>▶ ${e.play_count||0} 次播放</span>
+        <span>💬 ${e.comment_count||0} 条评论</span>
+      </div>
+      <div style="padding:0 14px 12px;font-size:12px;color:var(--muted)">${publishTime(e)}</div>
+      <div style="margin-top:auto;padding:10px 14px;border-top:1px solid var(--border);display:flex;gap:8px">
+        <a class="btn btn-sm btn-secondary" href="${playerHref(e.id)}">详情</a>
+        <button class="btn btn-sm btn-secondary" onclick="editEp(${e.id})">编辑</button>
+        <button class="btn btn-sm btn-danger" onclick="delEp(${e.id},'${escapeHtml(e.title).replace(/'/g,"\\'")}')">删除</button>
+      </div>
+    </div>`).join("");
+}
+
+function restoreScroll() {
+  const u = new URLSearchParams(location.search);
+  const y = parseInt(u.get("scroll") || "0", 10) || 0;
+  if (y > 0) {
+    u.delete("scroll");
+    const s = u.toString();
+    history.replaceState({}, "", location.pathname + (s ? "?" + s : ""));
+    requestAnimationFrame(() => window.scrollTo(0, y));
+    setTimeout(() => window.scrollTo(0, y), 120);
+  }
+}
+
 function epSt(s){return({published:"published",draft:"draft",scheduled:"pending",archived:"rejected"}[s])||"draft"}
 function epStT(s){return({published:"已发布",draft:"草稿",scheduled:"待发布",archived:"归档"}[s])||s}
 
 function renderPagination(total) {
   const pages = Math.ceil(total / pageSize);
-  if (pages <= 1) { $("#pg").innerHTML = ""; return; }
-  let html = `<button class="page-btn" ${page<=1?"disabled":""} onclick="loadList(${page-1})">上一页</button>`;
-  const start = Math.max(1, page - 3), end = Math.min(pages, page + 3);
-  for (let i = start; i <= end; i++) html += `<button class="page-btn ${i===page?"active":""}" onclick="loadList(${i})">${i}</button>`;
-  html += `<button class="page-btn" ${page>=pages?"disabled":""} onclick="loadList(${page+1})">下一页</button>`;
+  if (pages <= 1) { $("#pg").innerHTML = pages === 1 ? `<span style="color:var(--muted)">共 ${total} 条</span>` : ""; return; }
+  let html = `<button class="page-btn" ${currentPage<=1?"disabled":""} onclick="loadList(${currentPage-1})">上一页</button>`;
+  const start = Math.max(1, currentPage - 3), end = Math.min(pages, currentPage + 3);
+  for (let i = start; i <= end; i++) html += `<button class="page-btn ${i===currentPage?"active":""}" onclick="loadList(${i})">${i}</button>`;
+  html += `<button class="page-btn" ${currentPage>=pages?"disabled":""} onclick="loadList(${currentPage+1})">下一页</button>`;
   html += `<span style="color:var(--muted);margin-left:12px">共 ${total} 条</span>`;
   $("#pg").innerHTML = html;
+}
+
+function applyThisWeek() {
+  const w = thisWeekRange();
+  $("#st").value = "scheduled";
+  $("#dateFrom").value = w.from;
+  $("#dateTo").value = w.to;
+  loadList(1);
+}
+
+function resetFilters() {
+  $("#chSel").value = "";
+  $("#kw").value = "";
+  $("#st").value = "";
+  $("#sortSel").value = "newest";
+  $("#viewSel").value = "table";
+  $("#dateFrom").value = "";
+  $("#dateTo").value = "";
+  $("#reviewChk").checked = false;
+  history.replaceState({}, "", location.pathname);
+  loadList(1);
+}
+
+async function copyShareLink() {
+  const p = stateToParams({ ...readControls(), page: currentPage }, true);
+  const url = location.origin + "/episodes?" + p.toString();
+  if (await copyText(url)) toast("分享链接已复制，同事打开即恢复同样的筛选结果", "success");
+  else toast("复制失败，请手动复制地址栏链接", "error");
+}
+
+async function loadSaved() {
+  const r = await get("/episodes/saved-searches");
+  if (r.code !== 0) return;
+  const list = r.data || [];
+  $("#savedBar").style.display = list.length ? "block" : "none";
+  $("#savedChips").innerHTML = list.map(s => {
+    const q = (s.params || "").replace(/^\?/, "");
+    return `
+    <span style="display:inline-flex;align-items:center;gap:4px;background:#f1f5f9;border:1px solid var(--border);border-radius:999px;padding:3px 6px 3px 12px;margin:2px;font-size:13px">
+      <a href="/episodes${q ? "?" + q : ""}" style="text-decoration:none;color:var(--primary)">${escapeHtml(s.name)}</a>
+      <button class="btn btn-sm" style="padding:0 6px;line-height:1.4" onclick="delSaved(${s.id})" title="删除（仅删除你自己的保存）">×</button>
+    </span>`;
+  }).join("");
+}
+
+async function saveCurrentSearch() {
+  const name = prompt("给这套检索条件起个名字：", "");
+  if (name === null) return;
+  const trimmed = name.trim();
+  if (!trimmed) { toast("名称不能为空", "error"); return; }
+  const params = stateToParams({ ...readControls(), page: 1 }, false).toString();
+  const r = await post("/episodes/saved-searches", { name: trimmed, params });
+  if (r.code === 0) { toast("已保存到「我的常用检索」", "success"); loadSaved(); }
+  else toast(r.message, "error");
+}
+
+async function delSaved(id) {
+  if (!confirmDialog("确定删除这条常用检索？仅影响你自己。")) return;
+  const r = await del("/episodes/saved-searches/" + id);
+  if (r.code === 0) { toast("已删除", "success"); loadSaved(); }
+  else toast(r.message, "error");
 }
 
 function openUploadModal() {
@@ -204,7 +477,7 @@ function openEpisodeModal(ep, presetAudio) {
           </div>
           <div class="form-group"><label class="form-label">定时发布时间</label><input class="form-input" name="scheduled_at" type="datetime-local" value="${(d.scheduled_at||"").slice(0,16)}"></div>
         </div>
-        <div class="form-group"><label>标签 (逗号分隔) <input class="form-input" name="tags" value="${escapeHtml((d.tags||[]).join(", "))}"></label></div>
+        <div class="form-group"><label>标签 (逗号分隔) <input class="form-input" name="tags" value="${escapeHtml((d.tags||[]).join?.(", ") || d.tags || "")}"></label></div>
         <div class="form-group"><label><input type="checkbox" name="explicit" ${d.explicit?"checked":""}> 包含显式内容</label></div>
         <div style="display:flex;gap:12px;justify-content:flex-end;margin-top:24px">
           <button type="button" class="btn btn-secondary" onclick="closeModal()">取消</button>
@@ -228,7 +501,7 @@ function openEpisodeModal(ep, presetAudio) {
       mime_type: f.mime_type.value, status: f.status.value,
       scheduled_at: f.scheduled_at.value ? new Date(f.scheduled_at.value).toISOString() : null,
       explicit: f.explicit.checked,
-      tags: f.tags.value.split(",").map(s=>s.trim()).filter(Boolean),
+      tags: f.tags.value.split(",").map(s=>s.trim()).filter(Boolean).join(","),
     };
     const r = isEdit ? await put(`/episodes/${ep.id}`, body) : await post(`/channels/${channelID}/episodes`, body);
     if (r.code === 0) { toast(isEdit?"已保存":"已创建", "success"); closeModal(); loadList(1); }
@@ -243,16 +516,17 @@ async function editEp(id) {
 function delEp(id, title) {
   if (!confirmDialog(`确定删除节目"${title}"？`)) return;
   del("/episodes/" + id).then(r => {
-    if (r.code === 0) { toast("已删除", "success"); loadList(page); } else toast(r.message, "error");
+    if (r.code === 0) { toast("已删除", "success"); loadList(currentPage); } else toast(r.message, "error");
   });
 }
 function closeModal(){ $("#modalRoot").innerHTML = ""; }
 
 (async function init(){
   await loadChannels();
-  const q = pageQuery({page:1});
-  if (q.channel) { const r = await loadList(+q.page); }
-  else if (myChannels.length) { $("#chSel").value = myChannels[0].id; loadList(1); }
+  await loadSaved();
+  const s = readStateFromURL();
+  applyControls(s);
+  loadList(s.page);
 })();
 </script>
 </body>
