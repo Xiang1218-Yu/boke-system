@@ -108,7 +108,7 @@ func (s *StatsService) GetChannelDashboard(req RangeRequest) (*DashboardStats, e
 	if err == nil {
 		stats.TotalSubscribers = subs
 	}
-	_, eps, err := s.episodeRepo.ListByChannel(req.ChannelID, 1, 1, nil, "")
+	_, eps, err := s.episodeRepo.ListByChannel(req.ChannelID, 1, 1, repository.EpisodeListOptions{})
 	if err == nil {
 		stats.TotalEpisodes = eps
 	}

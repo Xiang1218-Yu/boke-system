@@ -23,6 +23,9 @@
   <div class="nav-links"></div>
 </div></nav>
 <div class="container page">
+  <div id="backBar" style="margin-bottom:16px;display:none">
+    <a href="#" class="btn btn-sm btn-secondary" onclick="backToEpisodes();return false">← 返回节目库结果</a>
+  </div>
   <div class="player-wrap" id="pw">
     <div class="danmaku-area" id="dmArea"></div>
     <div id="loading" class="empty" style="color:#fff;padding:60px 0">加载中...</div>
@@ -77,6 +80,19 @@ let epId = +new URLSearchParams(location.search).get("id");
 let danmakuEnabled = true;
 let danmakuList = [];
 let dmTimers = [];
+
+const RETURN_KEY = "epwb:return";
+if (new URLSearchParams(location.search).get("from") === "episodes" && sessionStorage.getItem(RETURN_KEY)) {
+  $("#backBar").style.display = "block";
+}
+function backToEpisodes() {
+  let target = "/episodes";
+  try {
+    const r = JSON.parse(sessionStorage.getItem(RETURN_KEY) || "{}");
+    if (r.search) target = "/episodes" + r.search;
+  } catch (e) {}
+  location.href = target;
+}
 
 (async function main(){
   if (!epId) { $("#loading").textContent = "节目 ID 无效"; return; }

@@ -21,6 +21,7 @@ type Repositories struct {
 	PlaybackRepo   *repository.PlaybackRepository
 	SubscriberRepo *repository.SubscriberRepository
 	CategoryRepo   *repository.CategoryRepository
+	SavedSearchRepo *repository.SavedSearchRepository
 }
 
 type Services struct {
@@ -32,6 +33,7 @@ type Services struct {
 	StatsSvc      *service.StatsService
 	CommentSvc    *service.CommentService
 	SubscriberSvc *service.SubscriberService
+	SavedSearchSvc *service.SavedSearchService
 }
 
 func SetupRouter(r *gin.Engine, repos *Repositories, svc *Services, storageServePath, webDir string) {
@@ -64,6 +66,7 @@ func SetupRouter(r *gin.Engine, repos *Repositories, svc *Services, storageServe
 	episodeH := handler.NewEpisodeHandler(svc.EpisodeSvc, svc.AudioSvc, svc.CommentSvc, svc.StatsSvc)
 	statsH := handler.NewStatsHandler(svc.StatsSvc, svc.CommentSvc)
 	rssH := handler.NewRSSHandler(svc.RSSSvc, repos.ChannelRepo)
+	savedSearchH := handler.NewSavedSearchHandler(svc.SavedSearchSvc)
 
 	api := r.Group("/api/v1")
 	{
@@ -81,7 +84,7 @@ func SetupRouter(r *gin.Engine, repos *Repositories, svc *Services, storageServe
 		{
 			channels.GET("", middleware.OptionalAuthMiddleware(svc.AuthSvc), channelH.ListAll)
 			channels.GET("/:id", channelH.GetByID)
-			channels.GET("/:id/episodes", episodeH.ListByChannel)
+			channels.GET("/:id/episodes", middleware.OptionalAuthMiddleware(svc.AuthSvc), episodeH.ListByChannel)
 			channels.GET("/:id/episodes/published", episodeH.ListPublished)
 			channels.GET("/:id/rss", rssH.Feed)
 			channels.GET("/:id/rss/validate", rssH.Validate)
@@ -109,7 +112,7 @@ func SetupRouter(r *gin.Engine, repos *Repositories, svc *Services, storageServe
 		episodes := api.Group("/episodes")
 		{
 			episodes.GET("/search", episodeH.Search)
-			episodes.GET("/:id", episodeH.GetByID)
+			episodes.GET("/:id", middleware.OptionalAuthMiddleware(svc.AuthSvc), episodeH.GetByID)
 			episodes.GET("/:id/comments", episodeH.ListComments)
 			episodes.GET("/:id/danmaku", episodeH.GetDanmaku)
 			episodes.GET("/:id/completion", statsH.EpisodeCompletion)
@@ -135,6 +138,13 @@ func SetupRouter(r *gin.Engine, repos *Repositories, svc *Services, storageServe
 			comments.GET("/pending", statsH.ListPendingComments)
 			comments.POST("/:comment_id/approve", statsH.ApproveComment)
 			comments.POST("/:comment_id/reject", statsH.RejectComment)
+		}
+
+		savedSearches := api.Group("/saved-searches", middleware.AuthMiddleware(svc.AuthSvc))
+		{
+			savedSearches.GET("", savedSearchH.List)
+			savedSearches.POST("", savedSearchH.Save)
+			savedSearches.DELETE("/:id", savedSearchH.Delete)
 		}
 	}
 

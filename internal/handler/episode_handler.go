@@ -129,7 +129,9 @@ func (h *EpisodeHandler) Create(c *gin.Context) {
 
 func (h *EpisodeHandler) GetByID(c *gin.Context) {
 	id := h.parseID(c)
-	ep, err := h.episodeSvc.GetByID(id)
+	viewerID := middleware.GetUserID(c)
+	isAdmin := middleware.IsAdmin(c)
+	ep, err := h.episodeSvc.GetVisibleByID(id, viewerID, isAdmin)
 	if err != nil {
 		ae, _ := appErr.As(err)
 		c.JSON(ae.Code, dto.Err(ae.Code, ae.Message))
@@ -194,7 +196,18 @@ func (h *EpisodeHandler) ListByChannel(c *gin.Context) {
 		s := domain.EpisodeStatus(q.Status)
 		status = &s
 	}
-	data, total, err := h.episodeSvc.ListByChannel(channelID, q.Page, q.PageSize, status, q.Keyword)
+	params := service.ListEpisodesParams{
+		Page:           q.Page,
+		PageSize:       q.PageSize,
+		Status:         status,
+		Keyword:        q.Keyword,
+		Sort:           q.Sort,
+		Order:          q.Order,
+		ScheduledRange: q.ScheduledRange,
+		ViewerID:       middleware.GetUserID(c),
+		IsAdmin:        middleware.IsAdmin(c),
+	}
+	data, total, err := h.episodeSvc.ListByChannel(channelID, params)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, dto.Err(500, err.Error()))
 		return
