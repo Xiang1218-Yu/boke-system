@@ -266,13 +266,41 @@ func (h *EpisodeHandler) Search(c *gin.Context) {
 	c.JSON(http.StatusOK, dto.PageResult(data, total, q.Page, q.PageSize))
 }
 
+func (h *EpisodeHandler) requireVisible(c *gin.Context, id uint64) bool {
+	if _, err := h.episodeSvc.GetVisible(id, middleware.GetUserID(c), middleware.IsAdmin(c)); err != nil {
+		ae, _ := appErr.As(err)
+		c.JSON(ae.Code, dto.Err(ae.Code, ae.Message))
+		return false
+	}
+	return true
+}
+
 func (h *EpisodeHandler) Like(c *gin.Context) {
 	id := h.parseID(c)
+	if !h.requireVisible(c, id) {
+		return
+	}
 	if err := h.episodeSvc.Like(id, 1); err != nil {
 		c.JSON(http.StatusInternalServerError, dto.Err(500, err.Error()))
 		return
 	}
 	c.JSON(http.StatusOK, dto.OK(nil))
+}
+
+func (h *EpisodeHandler) EpisodeCompletion(c *gin.Context) {
+	id := h.parseID(c)
+	if !h.requireVisible(c, id) {
+		return
+	}
+	avgProgress, total, err := h.statsSvc.GetEpisodeCompletion(id)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, dto.Err(500, err.Error()))
+		return
+	}
+	c.JSON(http.StatusOK, dto.OK(gin.H{
+		"avg_progress": avgProgress,
+		"total_plays":  total,
+	}))
 }
 
 func (h *EpisodeHandler) AddComment(c *gin.Context) {
@@ -285,6 +313,9 @@ func (h *EpisodeHandler) AddComment(c *gin.Context) {
 	epID := body.EpisodeID
 	if epID == 0 {
 		epID = epIDFromURL
+	}
+	if !h.requireVisible(c, epID) {
+		return
 	}
 	userID := middleware.GetUserID(c)
 	req := &service.CreateCommentRequest{
@@ -310,6 +341,9 @@ func (h *EpisodeHandler) AddComment(c *gin.Context) {
 
 func (h *EpisodeHandler) ListComments(c *gin.Context) {
 	id := h.parseID(c)
+	if !h.requireVisible(c, id) {
+		return
+	}
 	var q dto.CommentQuery
 	if err := c.ShouldBindQuery(&q); err != nil {
 		q.Page = 1
@@ -325,6 +359,9 @@ func (h *EpisodeHandler) ListComments(c *gin.Context) {
 
 func (h *EpisodeHandler) GetDanmaku(c *gin.Context) {
 	id := h.parseID(c)
+	if !h.requireVisible(c, id) {
+		return
+	}
 	limit := 200
 	if l := c.Query("limit"); l != "" {
 		if n, err := strconv.Atoi(l); err == nil {
@@ -343,6 +380,9 @@ func (h *EpisodeHandler) StartPlayback(c *gin.Context) {
 	var body dto.PlaybackStartDTO
 	if err := c.ShouldBindJSON(&body); err != nil {
 		c.JSON(http.StatusBadRequest, dto.Err(400, err.Error()))
+		return
+	}
+	if !h.requireVisible(c, body.EpisodeID) {
 		return
 	}
 	userID := middleware.GetUserID(c)

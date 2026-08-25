@@ -78,10 +78,21 @@ requireAuth();
 renderNav();
 const pageParams = new URLSearchParams(location.search);
 let epId = +pageParams.get("id");
-const fromURL = pageParams.get("from");
-if (fromURL) {
+
+function safeBackHref(raw) {
+  if (!raw) return null;
+  let u;
+  try { u = new URL(raw, location.origin); } catch (e) { return null; }
+  if (u.origin !== location.origin) return null;
+  if (u.protocol !== "http:" && u.protocol !== "https:") return null;
+  if (u.pathname !== "/episodes") return null;
+  return u.pathname + u.search;
+}
+
+const backHref = safeBackHref(pageParams.get("from") || pageParams.get("ret"));
+if (backHref) {
   $("#backBar").style.display = "block";
-  $("#backLink").href = fromURL;
+  $("#backLink").href = backHref;
 }
 let danmakuEnabled = true;
 let danmakuList = [];

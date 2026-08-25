@@ -113,9 +113,9 @@ func SetupRouter(r *gin.Engine, repos *Repositories, svc *Services, storageServe
 		{
 			episodes.GET("/search", episodeH.Search)
 			episodes.GET("/:id", middleware.OptionalAuthMiddleware(svc.AuthSvc), episodeH.GetByID)
-			episodes.GET("/:id/comments", episodeH.ListComments)
-			episodes.GET("/:id/danmaku", episodeH.GetDanmaku)
-			episodes.GET("/:id/completion", statsH.EpisodeCompletion)
+			episodes.GET("/:id/comments", middleware.OptionalAuthMiddleware(svc.AuthSvc), episodeH.ListComments)
+			episodes.GET("/:id/danmaku", middleware.OptionalAuthMiddleware(svc.AuthSvc), episodeH.GetDanmaku)
+			episodes.GET("/:id/completion", middleware.OptionalAuthMiddleware(svc.AuthSvc), episodeH.EpisodeCompletion)
 
 			authEp := episodes.Group("", middleware.AuthMiddleware(svc.AuthSvc))
 			{

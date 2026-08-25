@@ -198,7 +198,8 @@ function channelTitle(e) {
 
 function playerHref(id) {
   const p = stateToParams({ ...readControls(), page: currentPage }, true);
-  p.set("scroll", Math.round(window.scrollY || 0));
+  const y = Math.round(window.scrollY || 0);
+  if (y > 0) p.set("scroll", y);
   return `/player?id=${id}&from=${encodeURIComponent("/episodes?" + p.toString())}`;
 }
 
