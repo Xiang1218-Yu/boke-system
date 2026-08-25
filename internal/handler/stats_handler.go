@@ -94,8 +94,6 @@ func (h *StatsHandler) ListChannelComments(c *gin.Context) {
 	c.JSON(http.StatusOK, dto.PageResult(data, total, q.Page, q.PageSize))
 }
 
-
-
 func (h *StatsHandler) ApproveComment(c *gin.Context) {
 	id, _ := strconv.ParseUint(c.Param("comment_id"), 10, 64)
 	userID := middleware.GetUserID(c)
@@ -134,17 +132,4 @@ func (h *StatsHandler) ListPendingComments(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, dto.PageResult(data, total, q.Page, q.PageSize))
-}
-
-func (h *StatsHandler) EpisodeCompletion(c *gin.Context) {
-	id := h.parseID(c)
-	avgProgress, total, err := h.statsSvc.GetEpisodeCompletion(id)
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, dto.Err(500, err.Error()))
-		return
-	}
-	c.JSON(http.StatusOK, dto.OK(gin.H{
-		"avg_progress": avgProgress,
-		"total_plays":  total,
-	}))
 }

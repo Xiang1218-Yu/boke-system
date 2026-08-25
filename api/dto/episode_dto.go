@@ -1,37 +1,37 @@
 package dto
 
 type EpisodeCreateDTO struct {
-	Title         string  `json:"title" binding:"required,min=1,max=300"`
-	EpisodeNumber int     `json:"episode_number"`
-	SeasonNumber  int     `json:"season_number"`
-	Description   string  `json:"description" binding:"max=10000"`
-	ShowNotes     string  `json:"show_notes" binding:"max=20000"`
-	CoverImageURL string  `json:"cover_image_url" binding:"max=500"`
-	AudioFileURL  string  `json:"audio_file_url" binding:"required,max=500"`
-	AudioFileSize int64   `json:"audio_file_size"`
-	Duration      int     `json:"duration"`
-	SampleRate    int     `json:"sample_rate"`
-	BitRate       int     `json:"bit_rate"`
-	MimeType      string  `json:"mime_type" binding:"max=50"`
-	Status        string  `json:"status"`
-	ScheduledAt   string  `json:"scheduled_at"`
-	Explicit      bool    `json:"explicit"`
-	Author        string  `json:"author" binding:"max=100"`
-	CategoryID    uint64  `json:"category_id"`
-	Tags          string  `json:"tags" binding:"max=500"`
-	ChaptersJSON  string  `json:"chapters_json"`
-}
-
-type EpisodeUpdateDTO struct {
-	Title         string `json:"title" binding:"max=300"`
+	Title         string `json:"title" binding:"required,min=1,max=300"`
+	EpisodeNumber int    `json:"episode_number"`
+	SeasonNumber  int    `json:"season_number"`
 	Description   string `json:"description" binding:"max=10000"`
 	ShowNotes     string `json:"show_notes" binding:"max=20000"`
 	CoverImageURL string `json:"cover_image_url" binding:"max=500"`
-	Status        *string `json:"status"`
+	AudioFileURL  string `json:"audio_file_url" binding:"required,max=500"`
+	AudioFileSize int64  `json:"audio_file_size"`
+	Duration      int    `json:"duration"`
+	SampleRate    int    `json:"sample_rate"`
+	BitRate       int    `json:"bit_rate"`
+	MimeType      string `json:"mime_type" binding:"max=50"`
+	Status        string `json:"status"`
 	ScheduledAt   string `json:"scheduled_at"`
-	Explicit      *bool  `json:"explicit"`
+	Explicit      bool   `json:"explicit"`
+	Author        string `json:"author" binding:"max=100"`
+	CategoryID    uint64 `json:"category_id"`
 	Tags          string `json:"tags" binding:"max=500"`
 	ChaptersJSON  string `json:"chapters_json"`
+}
+
+type EpisodeUpdateDTO struct {
+	Title         string  `json:"title" binding:"max=300"`
+	Description   string  `json:"description" binding:"max=10000"`
+	ShowNotes     string  `json:"show_notes" binding:"max=20000"`
+	CoverImageURL string  `json:"cover_image_url" binding:"max=500"`
+	Status        *string `json:"status"`
+	ScheduledAt   string  `json:"scheduled_at"`
+	Explicit      *bool   `json:"explicit"`
+	Tags          string  `json:"tags" binding:"max=500"`
+	ChaptersJSON  string  `json:"chapters_json"`
 }
 
 type EpisodeListQuery struct {
@@ -45,6 +45,23 @@ type EpisodeSearchQuery struct {
 	Page     int    `form:"page" binding:"min=1"`
 	PageSize int    `form:"page_size" binding:"min=1,max=100"`
 	Keyword  string `form:"keyword" binding:"required"`
+}
+
+type EpisodeWorkbenchQuery struct {
+	Page            int    `form:"page"`
+	PageSize        int    `form:"page_size"`
+	ChannelID       uint64 `form:"channel"`
+	Keyword         string `form:"keyword"`
+	Status          string `form:"status"`
+	Sort            string `form:"sort"`
+	ScheduledFrom   string `form:"scheduled_from"`
+	ScheduledTo     string `form:"scheduled_to"`
+	PendingComments bool   `form:"review"`
+}
+
+type SavedSearchCreateDTO struct {
+	Name   string `json:"name" binding:"required,min=1,max=100"`
+	Params string `json:"params" binding:"max=1000"`
 }
 
 type UploadChunkDTO struct {
