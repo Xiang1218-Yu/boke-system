@@ -28,39 +28,39 @@ func NewEpisodeService(episodeRepo *repository.EpisodeRepository, chapterRepo *r
 }
 
 type CreateEpisodeRequest struct {
-	Title         string          `json:"title"`
-	EpisodeNumber int             `json:"episode_number"`
-	SeasonNumber  int             `json:"season_number"`
-	Description   string          `json:"description"`
-	ShowNotes     string          `json:"show_notes"`
-	CoverImageURL string          `json:"cover_image_url"`
-	AudioFileURL  string          `json:"audio_file_url"`
-	AudioFileSize int64           `json:"audio_file_size"`
-	Duration      int             `json:"duration"`
-	SampleRate    int             `json:"sample_rate"`
-	BitRate       int             `json:"bit_rate"`
-	MimeType      string          `json:"mime_type"`
+	Title         string               `json:"title"`
+	EpisodeNumber int                  `json:"episode_number"`
+	SeasonNumber  int                  `json:"season_number"`
+	Description   string               `json:"description"`
+	ShowNotes     string               `json:"show_notes"`
+	CoverImageURL string               `json:"cover_image_url"`
+	AudioFileURL  string               `json:"audio_file_url"`
+	AudioFileSize int64                `json:"audio_file_size"`
+	Duration      int                  `json:"duration"`
+	SampleRate    int                  `json:"sample_rate"`
+	BitRate       int                  `json:"bit_rate"`
+	MimeType      string               `json:"mime_type"`
 	Status        domain.EpisodeStatus `json:"status"`
-	ScheduledAt   string          `json:"scheduled_at"`
-	Explicit      bool            `json:"explicit"`
-	Author        string          `json:"author"`
-	CategoryID    uint64          `json:"category_id"`
-	Tags          string          `json:"tags"`
-	ChaptersJSON  string          `json:"chapters_json"`
-	Chapters      []domain.Chapter `json:"chapters"`
+	ScheduledAt   string               `json:"scheduled_at"`
+	Explicit      bool                 `json:"explicit"`
+	Author        string               `json:"author"`
+	CategoryID    uint64               `json:"category_id"`
+	Tags          string               `json:"tags"`
+	ChaptersJSON  string               `json:"chapters_json"`
+	Chapters      []domain.Chapter     `json:"chapters"`
 }
 
 type UpdateEpisodeRequest struct {
-	Title         string          `json:"title"`
-	Description   string          `json:"description"`
-	ShowNotes     string          `json:"show_notes"`
-	CoverImageURL string          `json:"cover_image_url"`
+	Title         string                `json:"title"`
+	Description   string                `json:"description"`
+	ShowNotes     string                `json:"show_notes"`
+	CoverImageURL string                `json:"cover_image_url"`
 	Status        *domain.EpisodeStatus `json:"status"`
-	ScheduledAt   string          `json:"scheduled_at"`
-	Explicit      *bool           `json:"explicit"`
-	Tags          string          `json:"tags"`
-	ChaptersJSON  string          `json:"chapters_json"`
-	Chapters      []domain.Chapter `json:"chapters"`
+	ScheduledAt   string                `json:"scheduled_at"`
+	Explicit      *bool                 `json:"explicit"`
+	Tags          string                `json:"tags"`
+	ChaptersJSON  string                `json:"chapters_json"`
+	Chapters      []domain.Chapter      `json:"chapters"`
 }
 
 func (s *EpisodeService) Create(channelID, ownerID uint64, req *CreateEpisodeRequest) (*domain.Episode, error) {
@@ -151,6 +151,34 @@ func (s *EpisodeService) GetByID(id uint64) (*domain.Episode, error) {
 	return ep, nil
 }
 
+func (s *EpisodeService) canManageChannel(channelID, viewerID uint64, isAdmin bool) bool {
+	if isAdmin {
+		return true
+	}
+	if viewerID == 0 {
+		return false
+	}
+	ch, err := s.channelRepo.GetByID(channelID)
+	if err != nil {
+		return false
+	}
+	return ch.OwnerID == viewerID
+}
+
+func (s *EpisodeService) GetVisibleByID(id, viewerID uint64, isAdmin bool) (*domain.Episode, error) {
+	ep, err := s.episodeRepo.GetByID(id)
+	if err != nil {
+		return nil, appErr.ErrEpisodeNotFound
+	}
+	if ep.Status == domain.EpisodePublished {
+		return ep, nil
+	}
+	if s.canManageChannel(ep.ChannelID, viewerID, isAdmin) {
+		return ep, nil
+	}
+	return nil, appErr.ErrEpisodeNotFound
+}
+
 func (s *EpisodeService) Update(id, ownerID uint64, req *UpdateEpisodeRequest) (*domain.Episode, error) {
 	ep, err := s.episodeRepo.GetByID(id)
 	if err != nil {
@@ -225,14 +253,63 @@ func (s *EpisodeService) Delete(id, ownerID uint64) error {
 	return s.episodeRepo.Delete(id)
 }
 
-func (s *EpisodeService) ListByChannel(channelID uint64, page, pageSize int, status *domain.EpisodeStatus, keyword string) ([]domain.Episode, int64, error) {
+type ListEpisodesParams struct {
+	Page           int
+	PageSize       int
+	Status         *domain.EpisodeStatus
+	Keyword        string
+	Sort           string
+	Order          string
+	ScheduledRange string
+	ViewerID       uint64
+	IsAdmin        bool
+}
+
+func resolveScheduledWindow(rangeName string) (*time.Time, *time.Time, bool) {
+	switch rangeName {
+	case "this_week":
+		start := utils.StartOfWeek(utils.Now())
+		end := utils.EndOfDay(utils.AddDays(start, 6))
+		return &start, &end, true
+	case "next_week":
+		start := utils.AddDays(utils.StartOfWeek(utils.Now()), 7)
+		end := utils.EndOfDay(utils.AddDays(start, 6))
+		return &start, &end, true
+	case "overdue":
+		now := utils.Now()
+		return nil, &now, true
+	}
+	return nil, nil, false
+}
+
+func (s *EpisodeService) ListByChannel(channelID uint64, p ListEpisodesParams) ([]domain.Episode, int64, error) {
+	page := p.Page
+	pageSize := p.PageSize
 	if page < 1 {
 		page = 1
 	}
 	if pageSize < 1 || pageSize > 100 {
 		pageSize = 20
 	}
-	return s.episodeRepo.ListByChannel(channelID, page, pageSize, status, keyword)
+	from, to, scheduledWindow := resolveScheduledWindow(p.ScheduledRange)
+	opts := repository.EpisodeListOptions{
+		Keyword:       p.Keyword,
+		Sort:          p.Sort,
+		Order:         p.Order,
+		ScheduledFrom: from,
+		ScheduledTo:   to,
+	}
+	status := p.Status
+	if scheduledWindow {
+		scheduled := domain.EpisodeScheduled
+		status = &scheduled
+	}
+	if s.canManageChannel(channelID, p.ViewerID, p.IsAdmin) {
+		opts.Status = status
+	} else {
+		opts.PublishedOnly = true
+	}
+	return s.episodeRepo.ListByChannel(channelID, page, pageSize, opts)
 }
 
 func (s *EpisodeService) ListPublishedByChannel(channelID uint64, limit int) ([]domain.Episode, error) {

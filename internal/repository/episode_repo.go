@@ -37,21 +37,62 @@ func (r *EpisodeRepository) Delete(id uint64) error {
 	return r.db.Delete(&domain.Episode{}, id).Error
 }
 
-func (r *EpisodeRepository) ListByChannel(channelID uint64, page, pageSize int, status *domain.EpisodeStatus, keyword string) ([]domain.Episode, int64, error) {
+type EpisodeListOptions struct {
+	Status        *domain.EpisodeStatus
+	Keyword       string
+	Sort          string
+	Order         string
+	PublishedOnly bool
+	ScheduledFrom *time.Time
+	ScheduledTo   *time.Time
+}
+
+var episodeSortColumns = map[string]string{
+	"created_at":     "created_at",
+	"published_at":   "COALESCE(published_at, created_at)",
+	"play_count":     "play_count",
+	"like_count":     "like_count",
+	"comment_count":  "comment_count",
+	"episode_number": "episode_number",
+	"title":          "title",
+	"updated_at":     "updated_at",
+}
+
+func buildEpisodeOrder(sort, order string) string {
+	col, ok := episodeSortColumns[sort]
+	if !ok {
+		col = "COALESCE(published_at, created_at)"
+	}
+	dir := "DESC"
+	if order == "asc" {
+		dir = "ASC"
+	}
+	return col + " " + dir + ", id " + dir
+}
+
+func (r *EpisodeRepository) ListByChannel(channelID uint64, page, pageSize int, opts EpisodeListOptions) ([]domain.Episode, int64, error) {
 	var episodes []domain.Episode
 	var total int64
 	query := r.db.Model(&domain.Episode{}).Where("channel_id = ?", channelID)
-	if status != nil {
-		query = query.Where("status = ?", *status)
+	if opts.PublishedOnly {
+		query = query.Where("status = ?", domain.EpisodePublished)
+	} else if opts.Status != nil {
+		query = query.Where("status = ?", *opts.Status)
 	}
-	if keyword != "" {
-		query = query.Where("title LIKE ? OR description LIKE ?", "%"+keyword+"%", "%"+keyword+"%")
+	if opts.Keyword != "" {
+		query = query.Where("title LIKE ? OR description LIKE ?", "%"+opts.Keyword+"%", "%"+opts.Keyword+"%")
+	}
+	if opts.ScheduledFrom != nil {
+		query = query.Where("scheduled_at >= ?", *opts.ScheduledFrom)
+	}
+	if opts.ScheduledTo != nil {
+		query = query.Where("scheduled_at <= ?", *opts.ScheduledTo)
 	}
 	if err := query.Count(&total).Error; err != nil {
 		return nil, 0, err
 	}
 	offset := (page - 1) * pageSize
-	err := query.Order("COALESCE(published_at, created_at) DESC").
+	err := query.Order(buildEpisodeOrder(opts.Sort, opts.Order)).
 		Offset(offset).Limit(pageSize).Find(&episodes).Error
 	return episodes, total, err
 }
