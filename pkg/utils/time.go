@@ -1,6 +1,7 @@
 package utils
 
 import (
+	"fmt"
 	"time"
 )
 
@@ -20,8 +21,15 @@ func NowPtr() *time.Time {
 	return &t
 }
 
+// ParseDateTime 兼容本地格式 "2006-01-02 15:04:05" 与前端提交的 RFC3339/ISO8601
 func ParseDateTime(s string) (time.Time, error) {
-	return time.ParseInLocation(DateTimeFormat, s, time.Local)
+	if t, err := time.ParseInLocation(DateTimeFormat, s, time.Local); err == nil {
+		return t, nil
+	}
+	if t, err := time.Parse(time.RFC3339, s); err == nil {
+		return t.Local(), nil
+	}
+	return time.Time{}, fmt.Errorf("unsupported datetime format: %q", s)
 }
 
 func ParseDate(s string) (time.Time, error) {

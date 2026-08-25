@@ -9,6 +9,7 @@ import (
 	"podcast-platform/api/dto"
 	"podcast-platform/internal/domain"
 	"podcast-platform/internal/middleware"
+	"podcast-platform/internal/repository"
 	"podcast-platform/internal/service"
 	appErr "podcast-platform/pkg/errors"
 )
@@ -185,16 +186,31 @@ func (h *EpisodeHandler) Delete(c *gin.Context) {
 func (h *EpisodeHandler) ListByChannel(c *gin.Context) {
 	channelID := h.parseChannelID(c)
 	var q dto.EpisodeListQuery
-	if err := c.ShouldBindQuery(&q); err != nil {
+	// 即使个别参数非法（如缺 page），已解析的筛选/排序参数仍然保留，只回退分页，
+	// 保证同一链接参数在任何情况下得到一致结果
+	_ = c.ShouldBindQuery(&q)
+	if q.Page < 1 {
 		q.Page = 1
+	}
+	if q.PageSize < 1 || q.PageSize > 100 {
 		q.PageSize = 20
 	}
 	var status *domain.EpisodeStatus
-	if q.Status != "" {
+	switch domain.EpisodeStatus(q.Status) {
+	case domain.EpisodeDraft, domain.EpisodeScheduled, domain.EpisodePublished, domain.EpisodeArchived:
 		s := domain.EpisodeStatus(q.Status)
 		status = &s
 	}
-	data, total, err := h.episodeSvc.ListByChannel(channelID, q.Page, q.PageSize, status, q.Keyword)
+	opts := repository.EpisodeListOptions{
+		Page:     q.Page,
+		PageSize: q.PageSize,
+		Status:   status,
+		Keyword:  q.Keyword,
+		Sort:     q.Sort,
+		Order:    q.Order,
+		Due:      q.Due,
+	}
+	data, total, err := h.episodeSvc.ListByChannel(channelID, opts)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, dto.Err(500, err.Error()))
 		return

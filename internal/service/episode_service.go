@@ -225,14 +225,14 @@ func (s *EpisodeService) Delete(id, ownerID uint64) error {
 	return s.episodeRepo.Delete(id)
 }
 
-func (s *EpisodeService) ListByChannel(channelID uint64, page, pageSize int, status *domain.EpisodeStatus, keyword string) ([]domain.Episode, int64, error) {
-	if page < 1 {
-		page = 1
+func (s *EpisodeService) ListByChannel(channelID uint64, opts repository.EpisodeListOptions) ([]domain.Episode, int64, error) {
+	if opts.Page < 1 {
+		opts.Page = 1
 	}
-	if pageSize < 1 || pageSize > 100 {
-		pageSize = 20
+	if opts.PageSize < 1 || opts.PageSize > 100 {
+		opts.PageSize = 20
 	}
-	return s.episodeRepo.ListByChannel(channelID, page, pageSize, status, keyword)
+	return s.episodeRepo.ListByChannel(channelID, opts)
 }
 
 func (s *EpisodeService) ListPublishedByChannel(channelID uint64, limit int) ([]domain.Episode, error) {

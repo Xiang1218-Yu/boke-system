@@ -39,6 +39,9 @@ type EpisodeListQuery struct {
 	PageSize int    `form:"page_size" binding:"min=1,max=100"`
 	Status   string `form:"status"`
 	Keyword  string `form:"keyword"`
+	Sort     string `form:"sort"`
+	Order    string `form:"order"`
+	Due      string `form:"due"`
 }
 
 type EpisodeSearchQuery struct {

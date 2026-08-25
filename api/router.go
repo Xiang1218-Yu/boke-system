@@ -21,6 +21,7 @@ type Repositories struct {
 	PlaybackRepo   *repository.PlaybackRepository
 	SubscriberRepo *repository.SubscriberRepository
 	CategoryRepo   *repository.CategoryRepository
+	SavedViewRepo  *repository.SavedViewRepository
 }
 
 type Services struct {
@@ -64,6 +65,7 @@ func SetupRouter(r *gin.Engine, repos *Repositories, svc *Services, storageServe
 	episodeH := handler.NewEpisodeHandler(svc.EpisodeSvc, svc.AudioSvc, svc.CommentSvc, svc.StatsSvc)
 	statsH := handler.NewStatsHandler(svc.StatsSvc, svc.CommentSvc)
 	rssH := handler.NewRSSHandler(svc.RSSSvc, repos.ChannelRepo)
+	viewH := handler.NewSavedViewHandler(repos.SavedViewRepo)
 
 	api := r.Group("/api/v1")
 	{
@@ -135,6 +137,13 @@ func SetupRouter(r *gin.Engine, repos *Repositories, svc *Services, storageServe
 			comments.GET("/pending", statsH.ListPendingComments)
 			comments.POST("/:comment_id/approve", statsH.ApproveComment)
 			comments.POST("/:comment_id/reject", statsH.RejectComment)
+		}
+
+		views := api.Group("/views", middleware.AuthMiddleware(svc.AuthSvc))
+		{
+			views.GET("", viewH.List)
+			views.POST("", viewH.Create)
+			views.DELETE("/:id", viewH.Delete)
 		}
 	}
 

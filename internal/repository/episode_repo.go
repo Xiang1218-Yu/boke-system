@@ -37,22 +37,76 @@ func (r *EpisodeRepository) Delete(id uint64) error {
 	return r.db.Delete(&domain.Episode{}, id).Error
 }
 
-func (r *EpisodeRepository) ListByChannel(channelID uint64, page, pageSize int, status *domain.EpisodeStatus, keyword string) ([]domain.Episode, int64, error) {
+// EpisodeListOptions 节目库检索工作台的查询参数。
+// Sort/Order/Due 均为白名单取值，非法值回退默认，保证同一链接参数在任何客户端得到一致结果。
+type EpisodeListOptions struct {
+	Page     int
+	PageSize int
+	Status   *domain.EpisodeStatus
+	Keyword  string
+	Sort     string
+	Order    string
+	Due      string
+}
+
+// episodeSortColumns 排序字段白名单，防止 SQL 注入
+var episodeSortColumns = map[string]string{
+	"published_at":   "COALESCE(published_at, created_at)",
+	"created_at":     "created_at",
+	"updated_at":     "updated_at",
+	"play_count":     "play_count",
+	"duration":       "duration",
+	"episode_number": "episode_number",
+	"title":          "title",
+}
+
+// weekRange 返回本地时区本周（周一 00:00 起）的 [start, end) 区间
+func weekRange(now time.Time) (time.Time, time.Time) {
+	wd := int(now.Weekday())
+	if wd == 0 {
+		wd = 7
+	}
+	start := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location()).AddDate(0, 0, -(wd - 1))
+	return start, start.AddDate(0, 0, 7)
+}
+
+func (r *EpisodeRepository) ListByChannel(channelID uint64, opts EpisodeListOptions) ([]domain.Episode, int64, error) {
 	var episodes []domain.Episode
 	var total int64
 	query := r.db.Model(&domain.Episode{}).Where("channel_id = ?", channelID)
-	if status != nil {
-		query = query.Where("status = ?", *status)
+	switch opts.Due {
+	case "this_week", "overdue":
+		// due 语义只作用于待发布节目，隐含 status=scheduled，避免与状态筛选互相矛盾
+		now := time.Now()
+		query = query.Where("status = ?", domain.EpisodeScheduled)
+		if opts.Due == "this_week" {
+			start, end := weekRange(now)
+			query = query.Where("scheduled_at >= ? AND scheduled_at < ?", start, end)
+		} else {
+			query = query.Where("scheduled_at IS NOT NULL AND scheduled_at < ?", now)
+		}
+	default:
+		if opts.Status != nil {
+			query = query.Where("status = ?", *opts.Status)
+		}
 	}
-	if keyword != "" {
-		query = query.Where("title LIKE ? OR description LIKE ?", "%"+keyword+"%", "%"+keyword+"%")
+	if opts.Keyword != "" {
+		query = query.Where("title LIKE ? OR description LIKE ?", "%"+opts.Keyword+"%", "%"+opts.Keyword+"%")
 	}
 	if err := query.Count(&total).Error; err != nil {
 		return nil, 0, err
 	}
-	offset := (page - 1) * pageSize
-	err := query.Order("COALESCE(published_at, created_at) DESC").
-		Offset(offset).Limit(pageSize).Find(&episodes).Error
+	sortCol, ok := episodeSortColumns[opts.Sort]
+	if !ok {
+		sortCol = episodeSortColumns["published_at"]
+	}
+	dir := "DESC"
+	if opts.Order == "asc" {
+		dir = "ASC"
+	}
+	offset := (opts.Page - 1) * opts.PageSize
+	err := query.Order(sortCol + " " + dir).
+		Offset(offset).Limit(opts.PageSize).Find(&episodes).Error
 	return episodes, total, err
 }
 

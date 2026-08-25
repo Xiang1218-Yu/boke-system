@@ -52,6 +52,7 @@ func main() {
 			&domain.User{}, &domain.Category{}, &domain.Channel{},
 			&domain.Episode{}, &domain.Chapter{},
 			&domain.Comment{}, &domain.Playback{}, &domain.Subscriber{},
+			&domain.SavedView{},
 		}
 		for _, m := range models {
 			if err := db.AutoMigrate(m); err != nil {
@@ -71,6 +72,7 @@ func main() {
 		PlaybackRepo:   repository.NewPlaybackRepository(db),
 		SubscriberRepo: repository.NewSubscriberRepository(db),
 		CategoryRepo:   repository.NewCategoryRepository(db),
+		SavedViewRepo:  repository.NewSavedViewRepository(db),
 	}
 
 	authSvc := service.NewAuthService(repos.UserRepo)
