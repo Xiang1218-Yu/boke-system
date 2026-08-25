@@ -52,6 +52,7 @@ func main() {
 			&domain.User{}, &domain.Category{}, &domain.Channel{},
 			&domain.Episode{}, &domain.Chapter{},
 			&domain.Comment{}, &domain.Playback{}, &domain.Subscriber{},
+			&domain.SavedSearch{},
 		}
 		for _, m := range models {
 			if err := db.AutoMigrate(m); err != nil {
@@ -63,14 +64,15 @@ func main() {
 	}
 
 	repos := &api.Repositories{
-		UserRepo:       repository.NewUserRepository(db),
-		ChannelRepo:    repository.NewChannelRepository(db),
-		EpisodeRepo:    repository.NewEpisodeRepository(db),
-		ChapterRepo:    repository.NewChapterRepository(db),
-		CommentRepo:    repository.NewCommentRepository(db),
-		PlaybackRepo:   repository.NewPlaybackRepository(db),
-		SubscriberRepo: repository.NewSubscriberRepository(db),
-		CategoryRepo:   repository.NewCategoryRepository(db),
+		UserRepo:        repository.NewUserRepository(db),
+		ChannelRepo:     repository.NewChannelRepository(db),
+		EpisodeRepo:     repository.NewEpisodeRepository(db),
+		ChapterRepo:     repository.NewChapterRepository(db),
+		CommentRepo:     repository.NewCommentRepository(db),
+		PlaybackRepo:    repository.NewPlaybackRepository(db),
+		SubscriberRepo:  repository.NewSubscriberRepository(db),
+		CategoryRepo:    repository.NewCategoryRepository(db),
+		SavedSearchRepo: repository.NewSavedSearchRepository(db),
 	}
 
 	authSvc := service.NewAuthService(repos.UserRepo)
@@ -86,16 +88,18 @@ func main() {
 	statsSvc := service.NewStatsService(repos.PlaybackRepo, repos.EpisodeRepo, repos.ChannelRepo, repos.SubscriberRepo)
 	commentSvc := service.NewCommentService(repos.CommentRepo, repos.EpisodeRepo, repos.ChannelRepo)
 	subscriberSvc := service.NewSubscriberService(repos.SubscriberRepo, repos.ChannelRepo)
+	savedSearchSvc := service.NewSavedSearchService(repos.SavedSearchRepo)
 
 	svc := &api.Services{
-		AuthSvc:       authSvc,
-		ChannelSvc:    channelSvc,
-		EpisodeSvc:    episodeSvc,
-		AudioSvc:      audioSvc,
-		RSSSvc:        rssSvc,
-		StatsSvc:      statsSvc,
-		CommentSvc:    commentSvc,
-		SubscriberSvc: subscriberSvc,
+		AuthSvc:        authSvc,
+		ChannelSvc:     channelSvc,
+		EpisodeSvc:     episodeSvc,
+		AudioSvc:       audioSvc,
+		RSSSvc:         rssSvc,
+		StatsSvc:       statsSvc,
+		CommentSvc:     commentSvc,
+		SubscriberSvc:  subscriberSvc,
+		SavedSearchSvc: savedSearchSvc,
 	}
 
 	ensureAdmin(repos.UserRepo, log)

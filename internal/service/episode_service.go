@@ -17,6 +17,59 @@ type EpisodeService struct {
 	audioSvc    *AudioService
 }
 
+type ListEpisodesForOwnerRequest struct {
+	ChannelID          uint64
+	Status             *domain.EpisodeStatus
+	Keyword            string
+	Tag                string
+	Sort               string
+	Order              string
+	ScheduledThisWeek  bool
+	HasPendingComments bool
+}
+
+func (s *EpisodeService) ListForOwner(ownerID uint64, req *ListEpisodesForOwnerRequest, page, pageSize int) ([]domain.Episode, int64, error) {
+	if page < 1 {
+		page = 1
+	}
+	if pageSize < 1 || pageSize > 100 {
+		pageSize = 20
+	}
+	filter := repository.EpisodeListFilter{
+		OwnerID:            ownerID,
+		ChannelID:          req.ChannelID,
+		Status:             req.Status,
+		Keyword:            req.Keyword,
+		Tag:                req.Tag,
+		Sort:               req.Sort,
+		Order:              req.Order,
+		ScheduledThisWeek:  req.ScheduledThisWeek,
+		HasPendingComments: req.HasPendingComments,
+	}
+	return s.episodeRepo.ListForOwner(filter, page, pageSize)
+}
+
+func (s *EpisodeService) CanViewEpisode(ep *domain.Episode, userID uint64, isAdmin bool) bool {
+	if ep.Status == domain.EpisodePublished {
+		return true
+	}
+	if isAdmin {
+		return true
+	}
+	if userID == 0 {
+		return false
+	}
+	ch, err := s.channelRepo.GetByID(ep.ChannelID)
+	if err != nil {
+		return false
+	}
+	return ch.OwnerID == userID
+}
+
+func (s *EpisodeService) GetChannel(channelID uint64) (*domain.Channel, error) {
+	return s.channelRepo.GetByID(channelID)
+}
+
 func NewEpisodeService(episodeRepo *repository.EpisodeRepository, chapterRepo *repository.ChapterRepository,
 	channelRepo *repository.ChannelRepository, audioSvc *AudioService) *EpisodeService {
 	return &EpisodeService{

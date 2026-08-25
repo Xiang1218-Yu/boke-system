@@ -138,6 +138,41 @@ func (h *EpisodeHandler) GetByID(c *gin.Context) {
 	c.JSON(http.StatusOK, dto.OK(ep))
 }
 
+func (h *EpisodeHandler) ListMine(c *gin.Context) {
+	var q dto.EpisodeWorkbenchQuery
+	if err := c.ShouldBindQuery(&q); err != nil {
+		q.Page = 1
+		q.PageSize = 20
+	}
+	userID := middleware.GetUserID(c)
+	isAdmin := middleware.IsAdmin(c)
+	var ownerID uint64
+	if !isAdmin {
+		ownerID = userID
+	}
+	var statusPtr *domain.EpisodeStatus
+	if q.Status != "" {
+		s := domain.EpisodeStatus(q.Status)
+		statusPtr = &s
+	}
+	req := &service.ListEpisodesForOwnerRequest{
+		ChannelID:          q.ChannelID,
+		Status:             statusPtr,
+		Keyword:            q.Keyword,
+		Tag:                q.Tag,
+		Sort:               q.Sort,
+		Order:              q.Order,
+		ScheduledThisWeek:  q.ScheduledThisWeek,
+		HasPendingComments: q.HasPendingComments,
+	}
+	data, total, err := h.episodeSvc.ListForOwner(ownerID, req, q.Page, q.PageSize)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, dto.Err(500, err.Error()))
+		return
+	}
+	c.JSON(http.StatusOK, dto.PageResult(data, total, q.Page, q.PageSize))
+}
+
 func (h *EpisodeHandler) Update(c *gin.Context) {
 	id := h.parseID(c)
 	var body dto.EpisodeUpdateDTO
