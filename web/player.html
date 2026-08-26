@@ -23,6 +23,7 @@
   <div class="nav-links"></div>
 </div></nav>
 <div class="container page">
+  <div style="margin-bottom:16px"><a class="btn btn-sm btn-secondary" id="backBtn" href="/episodes">← 返回节目库</a></div>
   <div class="player-wrap" id="pw">
     <div class="danmaku-area" id="dmArea"></div>
     <div id="loading" class="empty" style="color:#fff;padding:60px 0">加载中...</div>
@@ -73,6 +74,11 @@
 <script>
 requireAuth();
 renderNav();
+// 从节目库进入时，返回按钮指回带来筛选/排序/页码的原始列表链接
+try {
+  const back = sessionStorage.getItem("ep.back");
+  if (back && back.indexOf("/episodes") !== -1) $("#backBtn").href = back;
+} catch(e) {}
 let epId = +new URLSearchParams(location.search).get("id");
 let danmakuEnabled = true;
 let danmakuList = [];
@@ -81,7 +87,10 @@ let dmTimers = [];
 (async function main(){
   if (!epId) { $("#loading").textContent = "节目 ID 无效"; return; }
   const e = await get("/episodes/" + epId);
-  if (e.code !== 0) { $("#loading").textContent = e.message; return; }
+  if (e.code !== 0) {
+    $("#loading").textContent = e.code === 403 ? "该节目未发布，仅频道所有者和管理员可见" : e.message;
+    return;
+  }
   const d = e.data;
   $("#content").style.display = "block";
   $("#loading").style.display = "none";

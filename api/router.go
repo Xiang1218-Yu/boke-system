@@ -21,6 +21,7 @@ type Repositories struct {
 	PlaybackRepo   *repository.PlaybackRepository
 	SubscriberRepo *repository.SubscriberRepository
 	CategoryRepo   *repository.CategoryRepository
+	SavedViewRepo  *repository.SavedViewRepository
 }
 
 type Services struct {
@@ -64,6 +65,7 @@ func SetupRouter(r *gin.Engine, repos *Repositories, svc *Services, storageServe
 	episodeH := handler.NewEpisodeHandler(svc.EpisodeSvc, svc.AudioSvc, svc.CommentSvc, svc.StatsSvc)
 	statsH := handler.NewStatsHandler(svc.StatsSvc, svc.CommentSvc)
 	rssH := handler.NewRSSHandler(svc.RSSSvc, repos.ChannelRepo)
+	viewH := handler.NewSavedViewHandler(repos.SavedViewRepo)
 
 	api := r.Group("/api/v1")
 	{
@@ -81,7 +83,7 @@ func SetupRouter(r *gin.Engine, repos *Repositories, svc *Services, storageServe
 		{
 			channels.GET("", middleware.OptionalAuthMiddleware(svc.AuthSvc), channelH.ListAll)
 			channels.GET("/:id", channelH.GetByID)
-			channels.GET("/:id/episodes", episodeH.ListByChannel)
+			channels.GET("/:id/episodes", middleware.OptionalAuthMiddleware(svc.AuthSvc), episodeH.ListByChannel)
 			channels.GET("/:id/episodes/published", episodeH.ListPublished)
 			channels.GET("/:id/rss", rssH.Feed)
 			channels.GET("/:id/rss/validate", rssH.Validate)
@@ -109,7 +111,7 @@ func SetupRouter(r *gin.Engine, repos *Repositories, svc *Services, storageServe
 		episodes := api.Group("/episodes")
 		{
 			episodes.GET("/search", episodeH.Search)
-			episodes.GET("/:id", episodeH.GetByID)
+			episodes.GET("/:id", middleware.OptionalAuthMiddleware(svc.AuthSvc), episodeH.GetByID)
 			episodes.GET("/:id/comments", episodeH.ListComments)
 			episodes.GET("/:id/danmaku", episodeH.GetDanmaku)
 			episodes.GET("/:id/completion", statsH.EpisodeCompletion)
@@ -135,6 +137,13 @@ func SetupRouter(r *gin.Engine, repos *Repositories, svc *Services, storageServe
 			comments.GET("/pending", statsH.ListPendingComments)
 			comments.POST("/:comment_id/approve", statsH.ApproveComment)
 			comments.POST("/:comment_id/reject", statsH.RejectComment)
+		}
+
+		views := api.Group("/views", middleware.AuthMiddleware(svc.AuthSvc))
+		{
+			views.GET("", viewH.List)
+			views.POST("", viewH.Create)
+			views.DELETE("/:id", viewH.Delete)
 		}
 	}
 
